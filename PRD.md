@@ -1,9 +1,14 @@
 # Tournament module — product requirements
 
-**Status:** Phase 1 approved and implemented on an unmerged local branch;
-later phases and production rollout NOT approved.
+**Status:** Phase 1 approved, implemented, merged and live in production.
+**2026-12-21 course-delivery update (approved by owner):** the thin-slice
+registration→result flow in §10 is approved for implementation by the
+2026-12-23 evening freeze, live demo on 2026-12-24, and submission on
+2026-12-26. Where §10 conflicts with earlier gates, §10 wins for this
+delivery only; unlisted later-phase scope remains unapproved.
 
-**Reviewed against:** repository `main`, commit `c22dce6`, 2026-11-25.
+**Reviewed against:** repository `main`, commit `c22dce6`, 2026-11-25;
+course-delivery decisions recorded 2026-12-21 (see §10).
 
 **Scope owner:** the project owner approves business decisions, Phase 1, and each subsequent phase.
 
@@ -109,12 +114,12 @@ D-05–D-12 remain proposals and must be confirmed before their gated work.
 | D-02 | How can Organizer coexist with existing player/supervisor privileges, given the single `users.role` column? | **Approved:** Add an Organizer capability without replacing primary roles; require per-event assignments. | Phase 1 |
 | D-03 | Who assigns staff, and which supervisors may operate an event? | **Approved:** Admin-only assignments in Phase 1. Existing approved Supervisors/Admins are eligible as event supervisors; operations are event-scoped. Organizers may not delegate until separately approved. | Phase 1 |
 | D-04 | Accept the proposed Phase 1 technical contract: additive local-tested migrations, UTC + event timezone, revision checks, atomic audited writes, and plain-text rules? | **Approved:** Adopt the designs in ARCHITECTURE.md/DATABASE.md after local D1 feasibility tests; do not weaken atomicity if a proposed SQL pattern fails. | Phase 1; feasibility passed locally |
-| D-05 | Registration eligibility: members only, guests, approval, limits, waitlists, partner consent, withdrawals, staff-entered entries? | Start with approved members and confirmed partners; details still need explicit agreement. None are implemented in Phase 1. | Before Phase 2 |
-| D-06 | First draw formats and scoring rules? | Single-elimination doubles first; round-robin/group stages later. This was only a recommendation. | Before Phase 3 |
-| D-07 | Category eligibility, partner replacement, duplicate/cross-category entries, deadlines and late entry exceptions? | Define per-category policy; do not infer eligibility solely from existing gender fields. | Before Phase 2; replacement rules before draws |
-| D-08 | Venue/court inventory, rest periods, provisional times, and shared casual-court reservations? | Explicit tournament reservations and a common availability gate before scheduling is enabled. | Before Phase 4 |
-| D-09 | Is published information public to guests or only authenticated members? What player details may be shown? | Public event summary with minimal player identifiers; private registration data staff-only. Visibility policy is not yet approved. | Before Phase 2 publication |
-| D-10 | Do tournament results affect casual rankings/statistics? | Separate tournament standings; casual leaderboard unchanged. This was only a recommendation. | Before Phase 5 |
+| D-05 | Registration eligibility: members only, guests, approval, limits, waitlists, partner consent, withdrawals, staff-entered entries? | **Approved 2026-12-21:** approved members only; partner must explicitly accept the invitation before the entry is confirmed/seeded (see §10); no guests, no waitlist or capacity cap in this delivery; staff open/close registration manually; pending entries at close are excluded. | Registration→result delivery (§10) |
+| D-06 | First draw formats and scoring rules? | **Approved 2026-12-21:** auto-generated single-elimination doubles; seeds by confirmed-entry order (acceptance time), byes to top seeds; supervisor records score, publishing locks the result. | Registration→result delivery (§10) |
+| D-07 | Category eligibility, partner replacement, duplicate/cross-category entries, deadlines and late entry exceptions? | **Approved 2026-12-21:** staff-created categories (doubles templates, team size 2); one confirmed entry per player per category; a player may be replaced only before registration closes and only by a new accepted invitation; no late entries after staff closes registration; do not infer eligibility solely from gender fields. | Registration→result delivery (§10) |
+| D-08 | Venue/court inventory, rest periods, provisional times, and shared casual-court reservations? | **Approved 2026-12-21:** scheduled matches occupy fixed 30-minute slots on a campus court; server rejects court overlaps and player/team overlaps, including clashes with casual occupied courts. Court inventory is the campus court list (§10). | Registration→result delivery (§10) |
+| D-09 | Is published information public to guests or only authenticated members? What player details may be shown? | **Approved 2026-12-21 (thin slice):** published entry lists and results are visible to authenticated members; drafts, pending invitations and private entry data stay staff-only. Public/guest visibility remains unapproved. | Registration→result delivery (§10) |
+| D-10 | Do tournament results affect casual rankings/statistics? | **Approved 2026-12-21:** separate tournament standings; casual leaderboard/statistics unchanged. | Registration→result delivery (§10) |
 | D-11 | Event-wide versus per-category registration/draw/schedule states and republication rules? | Coarse event lifecycle plus independently versioned category/publication artifacts. | Before Phase 2 state transitions |
 | D-12 | Cancellation, deletion, audit retention, and historical identity policy? | No hard-deletion APIs in Phase 1; later cancel/archive with retained audit/history. Define retention before collecting entry data. | Retention/cancellation before Phase 2; later destructive operations separately approved |
 
@@ -159,3 +164,31 @@ production changes. Do not purchase services or create production resources.
 - Phase 1 review package / branch publication: **not yet requested**
 - Production rollout approved: **not requested**
 - Phase 2 approved: **not requested**
+
+## 10. 2026-12-21 course-delivery update (approved)
+
+Owner-approved thin-slice scope for **Pickleball Court & Tournament
+Management** (Software Project Training, Group14). Build freeze
+**2026-12-23 evening**, live class demo **2026-12-24**, submission
+**2026-12-26 16:00 CST**. Only the flows below are approved; everything
+else in later phases remains gated.
+
+New rules (IDs stable across ARCHITECTURE.md/TASKS.md):
+
+| ID | Approved rule |
+| --- | --- |
+| BR-16 | Multi-campus: Pukou Main Campus (existing 3 courts) and South Campus (2 seeded courts). A campus owns its courts and dated sessions; supervisors/admins, system settings, daily reset and the leaderboard stay global; any approved player may check in at any campus. |
+| BR-17 | Browser push (thin slice): multi-device subscriptions; permission is asked only after QR check-in; push fires on match-assigned and match-result only; in-app notifications remain the source of truth and fallback. |
+| BR-18 | Partner confirmation: the inviting player picks a partner from approved members; the entry stays **pending** until that partner accepts. Reject/expiry cancels the entry; the inviter may invite a different partner before registration closes. A player holds at most one confirmed entry per category. |
+| BR-19 | Draw: auto-generated single elimination from confirmed entries only; seed order = partner-acceptance time; byes go to top seeds. Generating the draw does not publish results. |
+| BR-20 | Scheduling: each scheduled match blocks its court and both teams for a fixed **30-minute** slot; overlapping court or player/team bookings are rejected server-side, including against casual occupied courts. |
+| BR-21 | Scoring: a supervisor records the score; **publishing locks the result** and advances the bracket. Corrections are possible only before publishing and are audit-logged. Tournament standings never change casual statistics. |
+| BR-22 | Demo data: 8 confirmed pairs (16 players) are seeded before the demo; on stage, 7 pairs are already confirmed and the 8th partner accepts live, then draw → schedule (one deliberate double-booking rejection) → one live-scored match with push → published bracket. |
+
+Checkpoint and emergency ladder (agreed 2026-12-21): smoke-test every
+slice on **2026-12-22 20:00** (campus session opens; entry→draw works on
+seeded data; push arrives on a phone). This is not scope-cutting. Only if
+a slice still fails on 2026-12-23, apply in order: manual pairings instead
+of auto-draw → court-only conflict check → assigned-event push only.
+The freeze is an internal target; the hard deadlines are the 24 Dec demo
+and the 26 Dec 16:00 submission.

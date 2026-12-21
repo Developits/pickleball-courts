@@ -1,6 +1,9 @@
 # Tournament module — review findings and gated work plan
 
 **Current mode:** PHASE 1 LIVE IN PRODUCTION — AUTHENTICATED SMOKE TEST PENDING.
+**2026-12-21 course-delivery sprint (approved):** build freeze
+2026-12-23 evening, live demo 2026-12-24, submission 2026-12-26 16:00 CST.
+§7 supersedes the "not approved" gates below for the listed thin slices.
 
 **Baseline reviewed:** `main` commit `c22dce6`, 2026-11-25.
 
@@ -59,11 +62,12 @@ Unresolved decisions are not “fixed” by silently choosing a convenient schem
 | Phase | Scope | Approval status |
 | --- | --- | --- |
 | 1 | Organizer/assignment security foundation; draft events/categories; Admin staff management; audit; regression protection | Approved; merged; production schema applied; smoke test pending |
-| 2 | Registration/partners/review/published category entry lists | Not approved; do not start |
-| 3 | Draw generation, seeding/byes, reviewed publication | Not approved; do not start |
-| 4 | Schedules/reservations/conflict checking | Not approved; do not start |
-| 5 | Court operations/scores/advancement/live schedule | Not approved; do not start |
-| 6 | Announcements/results/winners/archival completion | Not approved; do not start |
+| 2 | Registration/partners/review/published category entry lists | **Approved 2026-12-21 (thin slice, PRD BR-18):** approved members, partner invite/accept, staff opens/closes registration, published lists for authenticated members |
+| 3 | Draw generation, seeding/byes, reviewed publication | **Approved 2026-12-21 (thin slice, BR-19):** auto single-elimination from confirmed entries, seed = acceptance order, byes to top seeds |
+| 4 | Schedules/reservations/conflict checking | **Approved 2026-12-21 (thin slice, BR-20):** fixed 30-minute slots; court + player/team overlap rejected, incl. casual courts |
+| 5 | Court operations/scores/advancement/live schedule | **Approved 2026-12-21 (thin slice, BR-21):** supervisor scores; publishing locks result and advances bracket; separate from casual stats |
+| 6 | Announcements/results/winners/archival completion | Not approved, except results/winners made visible by BR-21 publishing; no announcement system or archival policy in this delivery |
+| — | Multi-campus (BR-16) and browser push (BR-17) | **Approved 2026-12-21 (thin slices):** see §7; campus/push migrations are `migrate_010`/`migrate_012` |
 
 ## 4. Detailed Phase 1 plan — execute ONLY after approval
 
@@ -434,3 +438,59 @@ git diff --check                     clean
   [production-migration-plan.md](docs/tournaments/phase-1/production-migration-plan.md)
   and
   [production-migration-execution.md](docs/tournaments/phase-1/production-migration-execution.md).
+
+## 7. Course-delivery sprint — 2026-12-21 → 2026-12-26 (approved)
+
+Project: **Pickleball Court & Tournament Management**, Group14.
+Single maintainer/builder: ISLAM MD NAHIDUL (`Developits`); the other
+group members do not push code (group submission, no individual reports).
+Roster for cover/email (teacher's list): ISLAM MD NAHIDUL 202353080159,
+RAKIB NUR ALAM 202353080150, JAFOR ABDULLAH BIN 202353080179,
+TM FAHIM FAISAL 202353080180.
+
+Rules BR-16–BR-22 are defined in PRD.md §10; design in
+ARCHITECTURE.md §10; operating rules for agents in AGENTS.md. Migration
+numbers are allocated centrally: `010` multi-campus, `011` tournament
+registration/draw/schedule, `012` push subscriptions. DATABASE.md must
+be updated for 010–012 before those migrations are written.
+
+### 2026-12-21 — contracts (today)
+
+- [ ] Sync local tree to `origin/main`; untrack committed `.wrangler/` state files.
+- [ ] Freeze per-slice API contracts (campus → tournament → push, in that dependency order).
+- [ ] Decide partner invite/accept mechanics details (notification, expiry = registration close, one confirmed entry per player per category).
+- [ ] Generate VAPID key pairs (local/preview/production differ; secrets only in Cloudflare/`.dev.vars`).
+
+### 2026-12-22 — build; 20:00 smoke checkpoint
+
+- [ ] Campus slice: campuses + Pukou Main Campus (existing 3 courts) and South Campus (2 courts), per-campus sessions, QR bound to opened campus session.
+- [ ] Tournament slice: entries + partner accept/reject → published lists → auto draw (seed = acceptance order, byes top seeds) → 30-min scheduling with court/player conflict rejection → supervisor score, publish locks.
+- [ ] Push slice: subscriptions table/endpoints, permission prompt after QR check-in, custom SW push handler, fire on match-assigned + match-result only.
+- [ ] **20:00 checkpoint:** campus session opens (preview); entry→draw works on seeded data; push arrives on a real phone. Record pass/fail per slice here.
+
+### 2026-12-23 — freeze evening
+
+- [ ] Apply `migrate_010`–`migrate_012` to production with backup/Time Travel bookmark (same care as `migrate_009`).
+- [ ] Deploy; run the pending authenticated admin smoke test; fix `npm audit` criticals or record them in the test report bug log.
+- [ ] Seed demo data: 7 confirmed pairs + 1 pending pair (16 players total, BR-22). No demo passwords in git.
+- [ ] Full demo rehearsal on the production URL + a real phone (mobile-data fallback if classroom Wi-Fi fails).
+- [ ] Emergency ladder only if a slice still fails today: manual pairings → court-only conflict check → assigned-event push only.
+
+### 2026-12-24 — live class demo
+
+- [ ] Script: Pukou session + QR check-in → push permission → South Campus session/QR → 8th partner accepts live → draw → schedule (show one double-booking rejection) → score one match live (push arrives) → publish bracket.
+- [ ] Capture real screenshots for the 25 Dec documents (no placeholders).
+
+### 2026-12-25 — documents
+
+- [ ] SRS, System Design Report, Test Report — each as PDF + DOCX.
+- [ ] Final Course Report (reuse existing DOCX template, updated cover/roster): real screenshots, new campus/push/tournament chapters, appendix = repo structure + setup + GitHub URL. Presentation Slides (PPTX).
+
+### 2026-12-26 — submit by 16:00 CST
+
+- [ ] Single ZIP named `Group14_<full project title>.zip` containing the
+  five materials above plus a `source/` folder (exclude `node_modules/`,
+  `.wrangler/`, `.git/`, `.dev.vars/`). Dry-run the ZIP + email attachment size on 23 Dec.
+- [ ] Email to `3215617461@qq.com`, subject `[SPT2026] Group14 - Final Submission`,
+  from the team leader, body listing group, project title, all four
+  names + student IDs, and the GitHub URL. One submission per group.
