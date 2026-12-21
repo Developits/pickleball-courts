@@ -1,7 +1,9 @@
 # Tournament module — architecture specification
 
-**Status:** Phase 1 design approved and implemented on an unmerged local branch;
-later phases not approved.
+**Status:** Phase 1 design approved, implemented, merged and live in
+production. **2026-12-21 course-delivery update:** §10 is approved for
+implementation by the 2026-12-23 freeze (demo 2026-12-24, submission
+2026-12-26 16:00 CST) and supersedes §8 gates where they conflict.
 
 **Baseline:** `main` at `c22dce6`; no existing tournament specifications or module found.
 
@@ -22,6 +24,9 @@ SQLite-backed read-route fixtures, Vitest and React Testing Library.
 | `functions/api/utils/courtReset.js` | Deletes unfinished casual matches and rewrites all casual court statuses. | Separate tournament tables now; shared-court reservations/integration must be designed before Phase 4. |
 | `functions/api/utils/gameHistory.js` | Casual rankings derive only from completed rows in `matches`. | Do not union tournament matches into casual standings without D-10 approval. |
 | `schema.sql` / `migrate_002.sql` … `migrate_008_durable_rate_limits.sql` | Current schema plus manually ordered upgrade files. | Additive next migration; do not rerun historic upgrades on a fresh schema. No production execution during planning. |
+| `courts` / `court_sessions` (2026-12-21) | Courts have no campus; session date is globally unique; QR tokens are not bound to a session. | Multi-campus (§10): campus FK on courts, unique (campus, date) sessions, QR bound to the opened campus session. Existing 3 courts become Pukou Main Campus; South Campus seeds 2 courts. |
+| `users.push_subscription` (2026-12-21) | Single reserved TEXT field; VitePWA `generateSW` has no push handler. | Browser push (§10): per-device subscriptions table, custom service-worker push handler, VAPID secrets per environment. |
+| `functions/api/utils/courtReset.js` (2026-12-21) | Daily reset is global and rewrites all court statuses. | BR-16 keeps reset/settings global by decision; it must still never delete tournament domain rows (BR-01) and must clear per-campus session state for every campus it closes. |
 
 ## 2. System shape
 
@@ -236,3 +241,66 @@ Local tests use isolated data and ephemeral development credentials only.
 Future review branches may trigger Cloudflare previews; publishing a branch/PR
 and using a preview require explicit agreement on environment/data isolation.
 Production approval is a separate gate even when all checks pass.
+
+## 10. 2026-12-21 course-delivery additions (approved thin slices)
+
+Terminology note: below, "Phase 2–5" means the tournament phases in §8.
+Their approved thin-slice forms are registration/partners (BR-18), draw
+(BR-19), scheduling (BR-20) and operations/scoring (BR-21) in PRD.md §10.
+
+### 10.1 Multi-campus (BR-16)
+
+- New `campuses` entity; `courts.campus_id` FK; sessions unique per
+  `(campus_id, date)` (the current unique index on `date` is replaced —
+  an index change, not a table rebuild).
+- Supervisor opens a session **for a chosen campus**; QR tokens bind to
+  that session; check-in records campus via the session. Any approved
+  player may check in at any campus (shared pool); supervisors, admins,
+  `settings`, daily reset and leaderboard remain global.
+- Seed: existing 3 courts → Pukou Main Campus; South Campus + 2 courts.
+- Reserved migration: **`migrate_010`** (numbers are allocated centrally
+  by the maintainer; never edit an applied migration).
+
+### 10.2 Tournament registration → result (BR-18–BR-22)
+
+- Entries are a separate domain from casual `teams`/`matches` (BR-01).
+  Inviter picks an approved partner → entry `pending` → partner
+  accept/reject before staff closes registration (BR-18); one confirmed
+  entry per player per category.
+- Draw generation is deterministic from confirmed entries ordered by
+  partner-acceptance time; byes to top seeds (BR-19).
+- Scheduling writes a 30-minute slot per match; the write is rejected on
+  court overlap or any player/team overlap within the slot, checked
+  against tournament schedules **and** casual occupied courts (BR-20).
+- Supervisor scoring reuses the validated-result pattern; publishing is
+  the lock point — after publish, no score edits, bracket already
+  advanced, casual statistics untouched (BR-21).
+- Reserved migration: **`migrate_011`**. DATABASE.md must be updated with
+  the new tables before these migrations are written.
+
+### 10.3 Browser push (BR-17)
+
+- Replace the single reserved column with a per-device subscriptions
+  table (unique endpoint; prune on 404/410). Permission UX is shown only
+  after successful QR check-in. Push fires only on match-assigned and
+  match-result; tournament publish may reuse the result event.
+- The PWA needs a custom service-worker push handler (display
+  notification; click opens the relevant in-app route) — `generateSW`
+  alone cannot receive pushes. VAPID keys are per-environment Cloudflare
+  secrets (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, subject);
+  local/preview/production keys differ and are never committed.
+- In-app notifications remain authoritative; push failure must never
+  break the underlying match workflow.
+- Reserved migration: **`migrate_012`**.
+
+### 10.4 Delivery gates (owner-approved 2026-12-21)
+
+- Smoke checkpoint **2026-12-22 20:00** (campus session opens preview;
+  entry→draw on seeded data; push arrives on a phone). Emergency ladder
+  only if still broken on 2026-12-23: manual pairings → court-only
+  conflict check → assigned-event push only.
+- Freeze **2026-12-23 evening**: production migrations applied with
+  backup/Time Travel bookmark, deploy, authenticated smoke test, demo
+  seeding (7 confirmed pairs + 1 pending live accept = 8 pairs/BR-22).
+- §9 gates are lifted **only** for the migrations, deploy, secrets and
+  seeding listed here. All other production changes remain gated.
