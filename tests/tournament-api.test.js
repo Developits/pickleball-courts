@@ -121,13 +121,14 @@ test("fresh schema and additive upgrade are equivalent and preserve existing cas
   const full=readFileSync(new URL("../schema.sql",import.meta.url),"utf8");
   const legacy=full.split("-- Tournament Phase 1 foundation")[0];
   const upgrade=readFileSync(new URL("../migrate_009_tournament_foundation.sql",import.meta.url),"utf8");
+  const upgrade011=readFileSync(new URL("../migrate_011_tournament_registration.sql",import.meta.url),"utf8");
   const a=new DatabaseSync(":memory:"),b=new DatabaseSync(":memory:");
   try{
     a.exec(full);b.exec(legacy);
     b.exec("INSERT INTO court_sessions(date,campus_id,is_open) VALUES ('2026-01-01',(SELECT id FROM campuses WHERE name='Pukou Main Campus'),1)");
     const courts=b.prepare("SELECT * FROM courts").all();
-    b.exec(upgrade);
-    const definitions=db=>db.prepare("SELECT name,type,sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name").all();
+    b.exec(upgrade);b.exec(upgrade011);
+    const definitions=db=>db.prepare("SELECT name,type,sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name").all().map(row=>({...row,sql:row.sql?.replace(/\s+/g," ").trim()}));
     assert.deepEqual(definitions(a),definitions(b));
     assert.deepEqual(b.prepare("SELECT * FROM courts").all(),courts);
     assert.equal(b.prepare("SELECT COUNT(*) AS n FROM court_sessions").get().n,1);

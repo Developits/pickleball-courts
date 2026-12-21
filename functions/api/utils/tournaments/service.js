@@ -55,12 +55,13 @@ export async function handleTournament(context, resource) {
     }
     if(resource==="list"){
       if(method==="GET"){
-        const result=await selectPage(db,request,`SELECT t.* FROM tournaments t WHERE EXISTS
-          (SELECT 1 FROM users u WHERE u.id=? AND ${eligibleSQL("u")} AND
+        const result=await selectPage(db,request,`SELECT t.* FROM tournaments t WHERE
+          (EXISTS(SELECT 1 FROM users u WHERE u.id=? AND ${eligibleSQL("u")} AND
           (u.role='admin' OR EXISTS(SELECT 1 FROM tournament_staff s WHERE s.tournament_id=t.id
             AND s.user_id=u.id AND s.revoked_at IS NULL AND
             ((s.staff_role='organizer' AND ${organizerSQL()}) OR (s.staff_role='supervisor' AND u.role IN ('supervisor','admin'))))))
-          ORDER BY t.updated_at DESC,t.id`,[actor.id],"tournaments");
+          OR (t.registration_status IN ('open','closed') AND EXISTS(SELECT 1 FROM users u2 WHERE u2.id=? AND ${eligibleSQL("u2")})))
+          ORDER BY t.updated_at DESC,t.id`,[actor.id,actor.id],"tournaments");
         return createSuccessResponse({...result,can_create:actor.role==="admin"});
       }
       requireValue(method==="POST","Method not allowed",405);
@@ -73,11 +74,22 @@ export async function handleTournament(context, resource) {
         ()=>assertAuthority(db,actor)),201);
     }
     const id=uuid(params.tournamentId,"tournament ID");
-    const event=await eventAccess(db,actor,id);
+    let event;
+    try{
+      event=await eventAccess(db,actor,id);
+    }catch(error){
+      // Players may read open/closed tournaments (registration → result, BR-18).
+      const row=(resource==="event"||resource==="categories")&&method==="GET"
+        ? await db.prepare("SELECT * FROM tournaments WHERE id=?").bind(id).first() : null;
+      if(!row||!["open","closed"].includes(row.registration_status))throw error;
+      event=row;
+    }
     if(resource==="event" && method==="GET"){
       const edit=authoritySQL(actor.id,id,"edit");
       const canEdit=Boolean(await db.prepare(`SELECT 1 AS allowed WHERE ${edit.sql}`).bind(...edit.args).first());
-      return createSuccessResponse({tournament:event,permissions:{can_edit:canEdit,can_assign_staff:actor.role==="admin",can_audit:canEdit}});
+      const read=authoritySQL(actor.id,id,"read");
+      const canOperate=canEdit||((actor.role==="admin"||actor.role==="supervisor")&&Boolean(await db.prepare(`SELECT 1 AS allowed WHERE ${read.sql}`).bind(...read.args).first()));
+      return createSuccessResponse({tournament:event,permissions:{can_edit:canEdit,can_assign_staff:actor.role==="admin",can_audit:canEdit,can_operate:canOperate,can_register:event.registration_status==="open"}});
     }
     if(resource==="event"){
       requireValue(method==="PATCH","Method not allowed",405);
