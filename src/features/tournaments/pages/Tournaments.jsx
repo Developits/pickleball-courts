@@ -6,17 +6,18 @@ import DraftForm from "../components/DraftForm";
 import Categories from "../components/Categories";
 import Staff from "../components/Staff";
 import Audit from "../components/Audit";
+import Registration from "../components/Registration";
 
 export function TournamentList() {
   const [offset,setOffset]=useState(0),[creating,setCreating]=useState(false);
   const resource=useTournamentResource(`/api/tournaments?offset=${offset}`),navigate=useNavigate();
   return <div className="space-y-6">
-    <header><h1 className="text-3xl font-bold">Tournament drafts</h1><p className="text-gray-600 mt-2">Phase 1 staff workspace. Registration, draws, scheduling and scores are not available yet.</p></header>
+    <header><h1 className="text-3xl font-bold">Tournaments</h1><p className="text-gray-600 mt-2">Staff drafts plus registration-open tournaments. Enter a category, confirm your partner, then follow the draw, schedule and results.</p></header>
     <ResourceFeedback resource={resource}/>
     {resource.data?.can_create&&<><div className="flex flex-wrap gap-3"><button type="button" className="btn btn-primary" onClick={()=>setCreating(value=>!value)}>New tournament draft</button><Link className="btn btn-secondary" to="/admin/tournament-organizers">Manage Organizer access</Link></div>
       {creating&&<DraftForm onSaved={result=>navigate(`/tournaments/${result.id}`)}/>}</>}
     {resource.data?.tournaments.length===0&&<p className="card">No draft tournaments are assigned to you.</p>}
-    <div className="grid sm:grid-cols-2 gap-4">{resource.data?.tournaments.map(event=><Link key={event.id} className="card block border hover:border-green-600" to={`/tournaments/${event.id}`}><h2 className="font-bold text-xl">{event.title}</h2><p className="text-sm text-gray-500 mt-2">Private draft · revision {event.revision} · {event.timezone}</p><p className="mt-2">{event.venue_name||"Venue not set"}</p></Link>)}</div>
+    <div className="grid sm:grid-cols-2 gap-4">{resource.data?.tournaments.map(event=><Link key={event.id} className="card block border hover:border-green-600" to={`/tournaments/${event.id}`}><h2 className="font-bold text-xl">{event.title}</h2><p className="text-sm text-gray-500 mt-2">{event.registration_status==="draft"?"Private draft":`Registration ${event.registration_status}`} · revision {event.revision} · {event.timezone}</p><p className="mt-2">{event.venue_name||"Venue not set"}</p></Link>)}</div>
     <Pagination data={resource.data} offset={offset} onChange={setOffset}/>
   </div>;
 }
@@ -36,6 +37,7 @@ export function TournamentEditor() {
       <DraftForm key={`draft:${event.revision}:${epoch}`} initial={event} readOnly={!permissions.can_edit||resource.loading} onSaved={changed} onReload={reload}/>
       <Categories key={`categories:${event.revision}:${epoch}`} event={event} canEdit={permissions.can_edit&&!resource.loading} onChanged={changed} onReload={reload}/>
       <Staff key={`staff:${event.revision}:${epoch}`} event={event} canAssign={permissions.can_assign_staff&&!resource.loading} onChanged={changed} onReload={reload}/>
+      {(permissions.can_edit||event.registration_status!=="draft")&&<Registration key={`reg:${event.revision}:${epoch}`} event={event} permissions={permissions} onChanged={changed} onReload={reload}/>}
       {permissions.can_audit&&<Audit key={event.revision} eventId={event.id} revision={event.revision}/>}
     </>}
   </div>;
