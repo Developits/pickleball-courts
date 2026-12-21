@@ -3,6 +3,7 @@ import { useAuth } from "../hooks/useAuth";
 import { Scanner } from "@yudiel/react-qr-scanner";
 import { useSSE } from "../hooks/useSSE";
 import { apiFetch } from "../api/client";
+import { isPushSupported, getExistingSubscription, subscribeToPush } from "../utils/pushNotifications";
 
 export default function PlayerDashboard() {
   const { user } = useAuth();
@@ -13,6 +14,7 @@ export default function PlayerDashboard() {
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [scannerActive, setScannerActive] = useState(false);
+  const [showPushPrompt, setShowPushPrompt] = useState(false);
   const [inQueue, setInQueue] = useState(false);
   const [queueEntry, setQueueEntry] = useState(null);
   const [gamePreference, setGamePreference] = useState("any");
@@ -227,6 +229,14 @@ export default function PlayerDashboard() {
         setCheckedIn(true);
         setScannerActive(false);
         fetchCheckInStatus();
+        // BR-17: only now (after check-in, inside the scan flow) offer push.
+        try {
+          if (isPushSupported() && Notification.permission === "default" && !(await getExistingSubscription())) {
+            setShowPushPrompt(true);
+          }
+        } catch {
+          // Push is optional; check-in already succeeded.
+        }
       } else {
         setMessage("❌ " + (data.error || "Failed to check in"));
       }
@@ -305,6 +315,37 @@ export default function PlayerDashboard() {
       {message && (
         <div className="mb-4 sm:mb-6 p-3 sm:p-4 rounded-lg bg-blue-50 border border-blue-200 text-sm sm:text-base">
           {message}
+        </div>
+      )}
+
+      {showPushPrompt && (
+        <div className="mb-4 sm:mb-6 p-3 sm:p-4 rounded-lg bg-green-50 border border-green-200 text-sm sm:text-base flex flex-wrap items-center gap-3">
+          <span className="flex-1 min-w-[200px]">
+            🔔 Get notified when your match is assigned and when the result is ready?
+          </span>
+          <button
+            type="button"
+            className="px-4 py-2 bg-green-600 text-white font-semibold rounded-lg disabled:opacity-50"
+            onClick={async () => {
+              try {
+                await subscribeToPush();
+                setMessage("✅ Push notifications enabled on this device.");
+              } catch (err) {
+                setMessage("❌ " + err.message);
+              } finally {
+                setShowPushPrompt(false);
+              }
+            }}
+          >
+            Enable notifications
+          </button>
+          <button
+            type="button"
+            className="px-4 py-2 border border-gray-300 rounded-lg bg-white"
+            onClick={() => setShowPushPrompt(false)}
+          >
+            Not now
+          </button>
         </div>
       )}
 
