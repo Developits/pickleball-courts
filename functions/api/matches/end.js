@@ -4,6 +4,7 @@ import {
   sendNotificationToMultiple,
   NOTIFICATION_TYPES,
 } from "../utils/notifications";
+import { sendPushToUsers } from "../utils/push.js";
 
 export async function onRequestPost(context) {
   const { request, env } = context;
@@ -160,6 +161,15 @@ export async function onRequestPost(context) {
         .bind(userId)
         .run();
     }
+
+    await sendPushToUsers(env, allMatchPlayerIds, {
+      title: "Match Result",
+      body: winner_name
+        ? `${winner_name} won the match (${formattedScore}).`
+        : `Match ended (${formattedScore}).`,
+      url: "/game-history",
+      tag: "match-result",
+    });
 
     // Notify next players in queue that court is available
     const nextPlayers = await env.DB.prepare(

@@ -2,6 +2,7 @@ import { supervisorOrAdmin } from "../utils/auth.js";
 import { createSuccessResponse, createErrorResponse } from "../utils/jwt.js";
 import { calculateCourtAllocation } from "../utils/queue.js";
 import { sendNotificationToMultiple, NOTIFICATION_TYPES } from "../utils/notifications.js";
+import { sendPushToUsers } from "../utils/push.js";
 import { getCurrentCourtSession } from "../utils/courtSession.js";
 
 class MatchCreationConflictError extends Error {}
@@ -211,7 +212,13 @@ export async function onRequestPost(context) {
       "Match Assigned!",
       "You've been assigned to a match! Head to the court!"
     );
-    
+    await sendPushToUsers(env, allMatchedPlayerIds, {
+      title: "Match Assigned!",
+      body: "You've been assigned to a match! Head to the court!",
+      url: "/dashboard",
+      tag: "match-assigned",
+    });
+
     return createSuccessResponse({
       success: true,
       matches: createdMatches,

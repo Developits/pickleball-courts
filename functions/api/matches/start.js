@@ -1,6 +1,7 @@
 import { supervisorOrAdmin } from "../utils/auth.js";
 import { createSuccessResponse, createErrorResponse } from "../utils/jwt.js";
 import { getCurrentCourtSession } from "../utils/courtSession.js";
+import { sendPushToUsers } from "../utils/push.js";
 
 export async function onRequestPost(context) {
   const { request, env } = context;
@@ -122,9 +123,16 @@ export async function onRequestPost(context) {
       `).bind(userId).run();
     }
     
+    await sendPushToUsers(env, [team1_player1_id, team1_player2_id, team2_player1_id, team2_player2_id], {
+      title: "Match Assigned!",
+      body: "You've been assigned to a match! Head to the court!",
+      url: "/dashboard",
+      tag: "match-assigned",
+    });
+
     // NOTE: Player stats (total_matches, wins, losses) are updated in matches/end.js
     // when the match is actually finished and winner is determined
-    
+
     return createSuccessResponse({
       success: true,
       match_id: matchId,

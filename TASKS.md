@@ -476,6 +476,43 @@ be updated for 010–012 before those migrations are written.
 - [ ] Full demo rehearsal on the production URL + a real phone (mobile-data fallback if classroom Wi-Fi fails).
 - [ ] Emergency ladder only if a slice still fails today: manual pairings → court-only conflict check → assigned-event push only.
 
+#### Freeze runbook (rehearsed 2026-12-21 against a production backup copy)
+
+Rehearsal evidence: production backup exported 2026-12-21 (37 KB,
+sha256 `b06ca77605a44d454a809f774bb83a8aeb0c9a8917c8dd98af31b33580a160e8`,
+stored outside the repo) with counts users 22 / courts 3 / matches 7 /
+sessions 4 / settings 16. Applying `migrate_010` → `011` → `012` in order
+to a copy preserved all counts (courts 3 → 5 is the intentional South
+Campus seed), backfilled sessions to Pukou Main Campus, kept all 7
+matches resolving to their courts, and ended with a clean
+`PRAGMA foreign_key_check`. Local browser test (wrangler pages dev +
+seeded local D1): login, service-worker registration, authenticated
+`POST /api/push/subscribe` (201, row persisted) all verified; push
+*permission* is hard-denied in the headless browser profile, so the
+real-phone subscribe + receive test happens in the rehearsal below.
+
+Order matters — `migrate_010` makes `court_sessions.campus_id` NOT NULL,
+which the currently deployed court-open code cannot satisfy, so keep the
+window between applying 010 and merging PR #9 as short as possible
+(low-traffic moment, PRs pre-reviewed):
+
+1. Backup: `npx wrangler d1 export pickleball-courts --remote --output=<outside-repo backup path>` and record counts + sha256.
+2. Apply in order, checking counts/FK after each:
+   `npx wrangler d1 execute pickleball-courts --remote --file=migrate_010_multi_campus.sql`, then `migrate_011_…`, then `migrate_012_…`.
+3. Merge PR #9 (deploys 010+011 code), then merge the 012 PR (base auto-retargets to `main`); confirm both Cloudflare Pages deployments succeed.
+4. Set production secrets before the 012 deploy serves traffic:
+   `VAPID_PUBLIC_KEY` (also as build var `VITE_VAPID_PUBLIC_KEY` for the
+   frontend build), `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` via
+   `wrangler pages secret put … --project-name <pages project>`.
+   Never commit these values. ***If VAPID secrets are not set, push is
+   silently skipped and in-app notifications still work (demo fallback).***
+5. Smoke test (authenticated, real accounts): admin login, open Pukou
+   session, QR check-in on the demo phone (push prompt appears → enable),
+   South Campus session + QR, tournament entry → partner accepts →
+   draw → schedule → score (push arrives), published-result lock.
+6. Seed demo data (16 players, 7 confirmed pairs + 1 pending) and run the
+   full 24 Dec script once end-to-end on the production URL.
+
 ### 2026-12-24 — live class demo
 
 - [ ] Script: Pukou session + QR check-in → push permission → South Campus session/QR → 8th partner accepts live → draw → schedule (show one double-booking rejection) → score one match live (push arrives) → publish bracket.
