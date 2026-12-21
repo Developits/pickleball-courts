@@ -15,12 +15,23 @@ export async function onRequestGet(context) {
       return authResult.error;
     }
 
-    const courtSession = await getCurrentCourtSession(env);
+    const campusParam = new URL(request.url).searchParams.get("campus_id");
+    const courtSession = await getCurrentCourtSession(env, new Date(), campusParam ? Number(campusParam) : null);
     const queueLock = await getQueueLockState(env, courtSession.time);
+
+    let campusName = null;
+    if (courtSession.session?.campus_id) {
+      const campus = await env.DB.prepare(`SELECT name FROM campuses WHERE id = ?`)
+        .bind(courtSession.session.campus_id)
+        .first();
+      campusName = campus?.name ?? null;
+    }
 
     return createSuccessResponse({
       is_open: courtSession.isOpen,
       date: courtSession.date,
+      campus_id: courtSession.session?.campus_id ?? null,
+      campus_name: campusName,
       current_shanghai_time: courtSession.time,
       is_queue_locked: queueLock.isQueueLocked
     });

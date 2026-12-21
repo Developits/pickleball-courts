@@ -6,6 +6,8 @@ import { createSqliteDb } from "./helpers/sqliteDb.js";
 import { MockD1Database } from "./helpers/mockDb.js";
 import { resolveCampus } from "../functions/api/utils/campus.js";
 import { getCurrentCourtSession } from "../functions/api/utils/courtSession.js";
+import { onRequestGet as listCampuses } from "../functions/api/court/campuses.js";
+import { createAuthenticatedRequest, TEST_JWT_SECRET } from "./helpers/auth.js";
 
 const readProjectFile = (name) =>
   readFileSync(new URL(`../${name}`, import.meta.url), "utf8");
@@ -131,6 +133,32 @@ test("resolveCampus defaults to Pukou Main Campus and honours an explicit id", a
   assert.deepEqual(await resolveCampus(env), campuses[0]);
   assert.deepEqual(await resolveCampus(env, 2), campuses[1]);
   assert.equal(await resolveCampus(env, 999), null);
+});
+
+test("GET /api/court/campuses lists campuses for authenticated users", async () => {
+  const env = {
+    DB: new MockD1Database(({ sql }) => {
+      if (sql.includes("rate_limits") && sql.startsWith("INSERT")) {
+        return { request_count: 1, expires_at: Math.floor(Date.now() / 1000) + 60 };
+      }
+      if (sql.includes("FROM rate_limits")) return null;
+      if (sql.includes("FROM campuses")) {
+        return {
+          results: [
+            { id: 1, name: "Pukou Main Campus" },
+            { id: 2, name: "South Campus" },
+          ],
+        };
+      }
+      throw new Error(`Unexpected SQL: ${sql}`);
+    }),
+    JWT_SECRET: TEST_JWT_SECRET,
+  };
+  const request = await createAuthenticatedRequest("/api/court/campuses");
+  const response = await listCampuses({ request, env });
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.deepEqual(body.campuses.map((c) => c.name), ["Pukou Main Campus", "South Campus"]);
 });
 
 test("getCurrentCourtSession scopes by campus when campusId is given", async () => {

@@ -8,6 +8,8 @@ export default function SupervisorDashboard() {
   const [qrData, setQrData] = useState(null);
   const [activeTab, setActiveTab] = useState("court");
   const [courts, setCourts] = useState([]);
+  const [campuses, setCampuses] = useState([]);
+  const [selectedCampusId, setSelectedCampusId] = useState("");
   const [queue, setQueue] = useState([]);
   const [matches, setMatches] = useState([]);
   const [checkedInPlayers, setCheckedInPlayers] = useState([]);
@@ -30,18 +32,36 @@ export default function SupervisorDashboard() {
   const loadAllData = useCallback(async () => {
     try {
       // Load courts first
+      let courtsData = null;
       try {
         const courtsResponse = await apiFetch("/api/court/list");
         if (!courtsResponse.ok) {
           throw new Error("Failed to fetch courts");
         }
-        const courtsData = await courtsResponse.json();
+        courtsData = await courtsResponse.json();
         if (courtsData.courts) {
           setCourts(courtsData.courts);
         }
       } catch (err) {
         console.error("Courts API error:", err);
         setMessage("Failed to load courts. Please refresh the page.");
+      }
+
+      // Load campuses for the session/QR campus selector (fallback: derive from courts)
+      try {
+        const campusesResponse = await apiFetch("/api/court/campuses");
+        const campusesData = await campusesResponse.json();
+        const campusList = campusesData.campuses?.length
+          ? campusesData.campuses
+          : [...new Map((courtsData?.courts ?? []).filter((c) => c.campus_id).map((c) => [c.campus_id, { id: c.campus_id, name: c.campus_name || `Campus ${c.campus_id}` }])).values()];
+        if (campusList.length) {
+          setCampuses(campusList);
+          setSelectedCampusId((prev) =>
+            prev || String((campusList.find((c) => /pukou/i.test(c.name)) ?? campusList[0]).id)
+          );
+        }
+      } catch (err) {
+        console.error("Campuses API error:", err);
       }
 
       // Load queue
@@ -133,7 +153,10 @@ export default function SupervisorDashboard() {
   const generateQR = async () => {
     setLoadingQR(true);
     try {
-      const res = await apiFetch("/api/qr/generate", { method: "POST" });
+      const res = await apiFetch("/api/qr/generate", {
+        method: "POST",
+        body: JSON.stringify({ campus_id: selectedCampusId ? Number(selectedCampusId) : undefined }),
+      });
       const data = await res.json();
       if (data.success) {
         setQrData(data);
@@ -148,7 +171,10 @@ export default function SupervisorDashboard() {
   const openCourt = async () => {
     setIsProcessingCourt(true);
     try {
-      const res = await apiFetch("/api/court/open", { method: "POST" });
+      const res = await apiFetch("/api/court/open", {
+        method: "POST",
+        body: JSON.stringify({ campus_id: selectedCampusId ? Number(selectedCampusId) : undefined }),
+      });
       const data = await res.json();
       if (data.success) {
         setIsCourtOpen(true);
@@ -397,6 +423,21 @@ export default function SupervisorDashboard() {
                 Today: {courtDate}
               </p>
             )}
+            <label className="block text-xs sm:text-sm text-gray-600 mt-2">
+              Campus for open session &amp; QR
+              <select
+                value={selectedCampusId}
+                onChange={(e) => setSelectedCampusId(e.target.value)}
+                disabled={isProcessingCourt || campuses.length === 0}
+                className="mt-1 block w-full sm:w-64 px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm disabled:opacity-50"
+                aria-label="Select campus"
+              >
+                {campuses.length === 0 && <option value="">Loading campuses…</option>}
+                {campuses.map((campus) => (
+                  <option key={campus.id} value={campus.id}>{campus.name}</option>
+                ))}
+              </select>
+            </label>
           </div>
           <div className="flex gap-2 sm:gap-3">
             {!isCourtOpen ? (
@@ -605,6 +646,11 @@ export default function SupervisorDashboard() {
                       <span className={`px-2 sm:px-3 py-1 rounded-full text-xs sm:text-sm font-medium ${getCourtStatusClass(court)}`}>
                         {court.status === "available" ? "🟢 Available" : court.status === "reserved" ? "🟡 Reserved" : "🔴 Occupied"}
                       </span>
+                      {court.campus_name && (
+                        <span className="px-2 sm:px-3 py-1 rounded-full text-xs sm:text-sm font-medium bg-blue-100 text-blue-800">
+                          {court.campus_name}
+                        </span>
+                      )}
                     </div>
                     {court.status === "available" && (
                       <button
