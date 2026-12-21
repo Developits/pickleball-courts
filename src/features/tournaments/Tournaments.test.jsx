@@ -117,6 +117,26 @@ it("keeps idempotency keys across uncertain failures and blocks changed-payload 
   expect(fetchMock).toHaveBeenCalledTimes(2);
   expect(fetchMock.mock.calls[0][1].headers["Idempotency-Key"]).toBe(fetchMock.mock.calls[1][1].headers["Idempotency-Key"]);
 });
+it("shows the registration panel with category and partner choices when registration is open",async()=>{
+  draft={...draft,registration_status:"open"};
+  categories=[{id:"cat-1",code:"mens_doubles",name:"Men's doubles",team_size:2,is_active:1}];
+  const baseFetch=fetchMock;
+  vi.stubGlobal("fetch",vi.fn(async(url,options={})=>{
+    if(url.includes("/eligible-members"))return Response.json({users:[{id:2,name:"Alice",student_id:"test2"}],has_more:false});
+    if(url.includes("/entries"))return Response.json({entries:[{id:"entry-1",category_id:"cat-1",status:"confirmed",seed:1,created_by_user_id:2,members:[{user_id:2,name:"Alice",member_role:"captain",status:"accepted"},{user_id:3,name:"Bob",member_role:"partner",status:"accepted"}]}],has_more:false});
+    if(url.includes("/matches"))return Response.json({matches:[],has_more:false});
+    if(url.includes("/court/list"))return Response.json({courts:[]});
+    return baseFetch(url,options);
+  }));
+  editor();
+  await screen.findByRole("heading",{name:"Registration & matches"});
+  expect(screen.getByText(/Registration status:/)).toBeTruthy();
+  expect(screen.getByRole("button",{name:"Close registration"})).toBeTruthy();
+  expect(screen.queryByRole("button",{name:"Open registration"})).toBeNull();
+  expect(await screen.findByRole("option",{name:"Men's doubles (team of 2)"})).toBeTruthy();
+  expect(await screen.findByRole("option",{name:"Alice · test2"})).toBeTruthy();
+  expect(await screen.findByText(/Alice \(captain, accepted\) \+ Bob \(partner, accepted\)/)).toBeTruthy();
+});
 it("retains command identity after an HTTP 500 that could follow a committed write",async()=>{
   mutate=async()=>Response.json({error:"Response unavailable"},{status:500});
   const hook=renderHook(()=>useTournamentCommand());

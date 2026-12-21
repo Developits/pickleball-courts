@@ -10,13 +10,22 @@ export function getShanghaiDateTime(now = new Date()) {
   };
 }
 
-export async function getCurrentCourtSession(env, now = new Date()) {
+export async function getCurrentCourtSession(env, now = new Date(), campusId = null) {
   const { date, time } = getShanghaiDateTime(now);
-  const session = await env.DB.prepare(
-    `SELECT id, date, is_open FROM court_sessions WHERE date = ?`,
-  )
-    .bind(date)
-    .first();
+  // With a campusId, scope to that campus's session. Without one, prefer an
+  // open session at any campus (shared player pool, BR-16), falling back to
+  // today's lowest-id campus session so callers still see a closed session.
+  const session = campusId
+    ? await env.DB.prepare(
+        `SELECT id, date, campus_id, is_open FROM court_sessions WHERE date = ? AND campus_id = ?`,
+      )
+        .bind(date, campusId)
+        .first()
+    : await env.DB.prepare(
+        `SELECT id, date, campus_id, is_open FROM court_sessions WHERE date = ? ORDER BY is_open DESC, campus_id ASC`,
+      )
+        .bind(date)
+        .first();
 
   return {
     date,

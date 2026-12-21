@@ -24,7 +24,7 @@ export async function onRequestPost(context) {
     const todayDate = shanghaiNow.toISOString().split("T")[0];
 
     const session = await env.DB.prepare(`
-      SELECT id FROM court_sessions WHERE date = ? AND is_open = true
+      SELECT id, campus_id FROM court_sessions WHERE date = ? AND is_open = true ORDER BY campus_id ASC
     `).bind(todayDate).first();
 
     if (!session) {
@@ -32,9 +32,10 @@ export async function onRequestPost(context) {
     }
     
     const qrToken = await env.DB.prepare(`
-      SELECT 
+      SELECT
         qt.id,
         qt.supervisor_id,
+        qt.session_id,
         qt.expires_at,
         qt.created_at,
         u.name as supervisor_name
@@ -80,9 +81,9 @@ export async function onRequestPost(context) {
     }
     
     await env.DB.prepare(`
-      INSERT INTO check_ins (user_id, is_manual, checked_in_by_supervisor_id)
-      VALUES (?, FALSE, ?)
-    `).bind(userId, qrToken.supervisor_id).run();
+      INSERT INTO check_ins (user_id, is_manual, checked_in_by_supervisor_id, session_id)
+      VALUES (?, FALSE, ?, ?)
+    `).bind(userId, qrToken.supervisor_id, qrToken.session_id ?? session.id).run();
     
     await env.DB.prepare(`
       DELETE FROM qr_tokens WHERE id = ?
@@ -116,9 +117,10 @@ export async function onRequestGet(context) {
     }
     
     const qrToken = await env.DB.prepare(`
-      SELECT 
+      SELECT
         qt.id,
         qt.supervisor_id,
+        qt.session_id,
         qt.expires_at,
         u.name as supervisor_name
       FROM qr_tokens qt

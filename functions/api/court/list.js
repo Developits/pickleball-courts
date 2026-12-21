@@ -17,7 +17,9 @@ export async function onRequestGet(context) {
     }
 
     const courts = await env.DB.prepare(
-      `SELECT * FROM courts ORDER BY id ASC`
+      `SELECT c.*, cp.name AS campus_name FROM courts c
+       LEFT JOIN campuses cp ON cp.id = c.campus_id
+       ORDER BY cp.id ASC, c.id ASC`
     ).all();
 
     return createSuccessResponse({
