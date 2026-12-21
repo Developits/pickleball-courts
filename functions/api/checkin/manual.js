@@ -41,10 +41,16 @@ export async function onRequestPost(context) {
       return createErrorResponse("User is already checked in", 400);
     }
     
+    const shanghaiNow = new Date(Date.now() + 8 * 60 * 60 * 1000);
+    const todayDate = shanghaiNow.toISOString().split('T')[0];
+    const openSession = await env.DB.prepare(`
+      SELECT id FROM court_sessions WHERE date = ? AND is_open = true ORDER BY campus_id ASC
+    `).bind(todayDate).first();
+
     await env.DB.prepare(`
-      INSERT INTO check_ins (user_id, is_manual, checked_in_by_supervisor_id)
-      VALUES (?, TRUE, ?)
-    `).bind(target_user_id, supervisorId).run();
+      INSERT INTO check_ins (user_id, is_manual, checked_in_by_supervisor_id, session_id)
+      VALUES (?, TRUE, ?, ?)
+    `).bind(target_user_id, supervisorId, openSession?.id ?? null).run();
     
     return createSuccessResponse({
       success: true,

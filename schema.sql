@@ -27,6 +27,13 @@ CREATE INDEX idx_users_student_id ON users(student_id);
 CREATE INDEX idx_users_banned_until ON users(banned_until);
 CREATE INDEX idx_users_deleted_at ON users(deleted_at);
 
+-- Campuses Table (multi-campus, migrate_010)
+CREATE TABLE campuses (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT UNIQUE NOT NULL CHECK (length(trim(name)) > 0),
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Daily Check-ins Table (QR and supervisor/manual check-ins)
 CREATE TABLE check_ins (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -35,14 +42,16 @@ CREATE TABLE check_ins (
   checked_out_at DATETIME,
   is_manual BOOLEAN NOT NULL DEFAULT FALSE,
   checked_in_by_supervisor_id INTEGER,
+  session_id INTEGER REFERENCES court_sessions(id),
   FOREIGN KEY (user_id) REFERENCES users(id),
   FOREIGN KEY (checked_in_by_supervisor_id) REFERENCES users(id)
 );
 
--- Court Sessions Table (Tracks daily court open/close)
+-- Court Sessions Table (Tracks daily court open/close, one per campus per date)
 CREATE TABLE court_sessions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   date TEXT NOT NULL,
+  campus_id INTEGER NOT NULL REFERENCES campuses(id),
   is_open BOOLEAN NOT NULL DEFAULT FALSE,
   opened_by_supervisor_id INTEGER,
   opened_at DATETIME,
@@ -52,18 +61,21 @@ CREATE TABLE court_sessions (
   FOREIGN KEY (closed_by_supervisor_id) REFERENCES users(id)
 );
 
-CREATE UNIQUE INDEX idx_court_sessions_date ON court_sessions(date);
+CREATE UNIQUE INDEX idx_court_sessions_campus_date ON court_sessions(campus_id, date);
 CREATE INDEX idx_court_sessions_is_open ON court_sessions(is_open);
+CREATE INDEX idx_court_sessions_campus_is_open ON court_sessions(campus_id, is_open);
 
 CREATE INDEX idx_checkins_user_id ON check_ins(user_id);
 CREATE INDEX idx_checkins_checked_in_at ON check_ins(checked_in_at);
 CREATE INDEX idx_checkins_checked_out_at ON check_ins(checked_out_at);
+CREATE INDEX idx_checkins_session_checked_out ON check_ins(session_id, checked_out_at);
 
 -- Dynamic QR Tokens Table (30-second expiry)
 CREATE TABLE qr_tokens (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   token TEXT UNIQUE NOT NULL,
   supervisor_id INTEGER NOT NULL,
+  session_id INTEGER REFERENCES court_sessions(id),
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   expires_at DATETIME NOT NULL,
   FOREIGN KEY (supervisor_id) REFERENCES users(id)
@@ -71,17 +83,21 @@ CREATE TABLE qr_tokens (
 
 CREATE INDEX idx_qr_tokens_supervisor_id ON qr_tokens(supervisor_id);
 CREATE INDEX idx_qr_tokens_expires_at ON qr_tokens(expires_at);
+CREATE INDEX idx_qr_tokens_session_id ON qr_tokens(session_id);
 
--- Courts Table (3 courts total)
+-- Courts Table (3 at Pukou Main Campus, 2 at South Campus)
 CREATE TABLE courts (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL,
+  campus_id INTEGER NOT NULL REFERENCES campuses(id),
   status TEXT NOT NULL DEFAULT 'available',
   reserved_for TEXT,
-  current_match_id INTEGER
+  current_match_id INTEGER,
+  UNIQUE (campus_id, name)
 );
 
 CREATE INDEX idx_courts_status ON courts(status);
+CREATE INDEX idx_courts_campus_status ON courts(campus_id, status);
 
 -- Waiting Queue Table
 CREATE TABLE queue (
@@ -185,7 +201,18 @@ CREATE TABLE settings (
 );
 
 -- Insert default 3 courts
-INSERT INTO courts (name) VALUES ('Court 1'), ('Court 2'), ('Court 3');
+-- Seed campuses, then courts per campus (migrate_010).
+INSERT INTO campuses (name) VALUES ('Pukou Main Campus'), ('South Campus');
+INSERT INTO courts (name, campus_id)
+SELECT 'Court 1', id FROM campuses WHERE name = 'Pukou Main Campus';
+INSERT INTO courts (name, campus_id)
+SELECT 'Court 2', id FROM campuses WHERE name = 'Pukou Main Campus';
+INSERT INTO courts (name, campus_id)
+SELECT 'Court 3', id FROM campuses WHERE name = 'Pukou Main Campus';
+INSERT INTO courts (name, campus_id)
+SELECT 'South Court 1', id FROM campuses WHERE name = 'South Campus';
+INSERT INTO courts (name, campus_id)
+SELECT 'South Court 2', id FROM campuses WHERE name = 'South Campus';
 
 -- Insert all default system rules (matches our algorithm)
 INSERT INTO settings (key, value) VALUES

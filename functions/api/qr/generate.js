@@ -1,5 +1,6 @@
 import { supervisorOrAdmin } from "../utils/auth";
 import { createSuccessResponse, createErrorResponse } from "../utils/jwt";
+import { resolveCampus } from "../utils/campus";
 
 export async function onRequestPost(context) {
   const { request, env } = context;
@@ -12,7 +13,27 @@ export async function onRequestPost(context) {
     }
     
     const supervisorId = authResult.user.userId;
-    
+
+    // Optional campus_id; the QR binds to that campus's open session today.
+    let requestedCampusId = null;
+    try {
+      const rawBody = await request.text();
+      if (rawBody) {
+        requestedCampusId = JSON.parse(rawBody)?.campus_id ?? null;
+      }
+    } catch {
+      requestedCampusId = null;
+    }
+    const campus = await resolveCampus(env, requestedCampusId);
+    if (!campus) {
+      return createErrorResponse("Campus not found", 404);
+    }
+    const shanghaiNow = new Date(Date.now() + 8 * 60 * 60 * 1000);
+    const todayDate = shanghaiNow.toISOString().split('T')[0];
+    const openSession = await env.DB.prepare(`
+      SELECT id FROM court_sessions WHERE date = ? AND campus_id = ? AND is_open = true
+    `).bind(todayDate, campus.id).first();
+
     const settings = await env.DB.prepare(`
       SELECT value FROM settings WHERE key = 'team_invite_expiry_minutes'
     `).first();
@@ -27,9 +48,9 @@ export async function onRequestPost(context) {
     `).run();
     
     await env.DB.prepare(`
-      INSERT INTO qr_tokens (token, supervisor_id, expires_at)
-      VALUES (?, ?, ?)
-    `).bind(token, supervisorId, expiresAt).run();
+      INSERT INTO qr_tokens (token, supervisor_id, session_id, expires_at)
+      VALUES (?, ?, ?, ?)
+    `).bind(token, supervisorId, openSession?.id ?? null, expiresAt).run();
     
     return createSuccessResponse({
       success: true,
